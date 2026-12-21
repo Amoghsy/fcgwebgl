@@ -1,0 +1,874 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>3D WebGL Globe — Glow Edition & All India States</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      overflow: hidden;
+      background: radial-gradient(circle at center, #091326 0%, #02040a 70%);
+      color: #f4f4f5;
+      font-family: system-ui, -apple-system, sans-serif;
+    }
+    canvas { display: block; width: 100vw; height: 100vh; }
+
+    /* Left Explorer HUD */
+    .hud {
+      position: fixed;
+      top: 16px;
+      left: 16px;
+      width: 285px;
+      max-height: calc(100vh - 32px);
+      display: flex;
+      flex-direction: column;
+      background: rgba(8, 13, 26, 0.78);
+      border: 1px solid rgba(56, 189, 248, 0.28);
+      box-shadow: 0 0 28px rgba(14, 165, 233, 0.14);
+      backdrop-filter: blur(12px);
+      padding: 14px;
+      border-radius: 14px;
+      z-index: 10;
+    }
+    .hud h1 {
+      margin: 0 0 3px;
+      font-size: 1.02rem;
+      color: #e0f2fe;
+      letter-spacing: 0.01em;
+    }
+    .hud .sub {
+      margin: 0 0 10px;
+      font-size: 0.78rem;
+      color: #94a3b8;
+    }
+    .btn-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      margin-bottom: 8px;
+    }
+    button {
+      background: #0f172a;
+      color: #e2e8f0;
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      padding: 6px 10px;
+      border-radius: 8px;
+      font-size: 0.78rem;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    button:hover { background: #1e293b; border-color: rgba(56, 189, 248, 0.5); }
+    button.primary {
+      background: linear-gradient(135deg, #0284c7, #2563eb);
+      border-color: rgba(125, 211, 252, 0.4);
+      color: #fff;
+    }
+    button.india-btn {
+      background: linear-gradient(135deg, #ea580c, #d97706);
+      border-color: rgba(251, 191, 36, 0.45);
+      color: #fff;
+    }
+    button.active {
+      background: rgba(56, 189, 248, 0.22);
+      border-color: #38bdf8;
+      color: #e0f2fe;
+    }
+    .filters {
+      display: flex;
+      gap: 5px;
+      margin-bottom: 8px;
+    }
+    .filters button { flex: 1; padding: 5px 4px; font-size: 0.73rem; }
+    #searchInput {
+      width: 100%;
+      padding: 7px 10px;
+      border-radius: 8px;
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      background: rgba(15, 23, 42, 0.85);
+      color: #f8fafc;
+      font-size: 0.8rem;
+      outline: none;
+      margin-bottom: 8px;
+    }
+    #searchInput:focus { border-color: #38bdf8; box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.2); }
+
+    .place-list {
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      padding-right: 4px;
+      max-height: 320px;
+    }
+    .place-list::-webkit-scrollbar { width: 5px; }
+    .place-list::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.3); border-radius: 4px; }
+    .place-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      text-align: left;
+      padding: 6px 8px;
+      border-radius: 7px;
+      background: rgba(15, 23, 42, 0.55);
+      border: 1px solid transparent;
+      font-size: 0.78rem;
+      cursor: pointer;
+    }
+    .place-item:hover {
+      background: rgba(30, 41, 59, 0.9);
+      border-color: rgba(56, 189, 248, 0.45);
+    }
+    .place-item .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      margin-right: 8px;
+      flex-shrink: 0;
+    }
+    .place-item .left { display: flex; align-items: center; min-width: 0; }
+    .place-item .label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .place-item .tag {
+      font-size: 0.65rem;
+      color: #94a3b8;
+      margin-left: 6px;
+      flex-shrink: 0;
+    }
+
+    /* Legend */
+    .legend {
+      display: flex;
+      gap: 10px;
+      margin-top: 8px;
+      padding-top: 8px;
+      border-top: 1px solid rgba(148, 163, 184, 0.16);
+      font-size: 0.7rem;
+      color: #cbd5e1;
+      flex-wrap: wrap;
+    }
+    .legend span { display: flex; align-items: center; gap: 4px; }
+    .legend i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+
+    /* Hover Tooltip */
+    #tooltip {
+      position: fixed;
+      pointer-events: none;
+      background: rgba(2, 6, 23, 0.9);
+      border: 1px solid rgba(56, 189, 248, 0.5);
+      color: #f8fafc;
+      padding: 5px 9px;
+      border-radius: 6px;
+      font-size: 0.76rem;
+      transform: translate(12px, -12px);
+      opacity: 0;
+      transition: opacity 0.12s ease;
+      z-index: 20;
+      white-space: nowrap;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+    }
+
+    /* Right Info Card */
+    #infoCard {
+      position: fixed;
+      right: 16px;
+      bottom: 16px;
+      width: 310px;
+      background: rgba(8, 13, 26, 0.88);
+      border: 1px solid rgba(251, 191, 36, 0.42);
+      box-shadow: 0 0 32px rgba(245, 158, 11, 0.16);
+      backdrop-filter: blur(12px);
+      padding: 16px;
+      border-radius: 14px;
+      transform: translateY(18px);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.22s ease, transform 0.22s ease;
+      z-index: 15;
+    }
+    #infoCard.visible {
+      opacity: 1;
+      transform: translateY(0);
+      pointer-events: auto;
+    }
+    #infoBadge {
+      display: inline-block;
+      font-size: 0.66rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      padding: 2px 7px;
+      border-radius: 99px;
+      margin-bottom: 6px;
+      background: rgba(245, 158, 11, 0.18);
+      color: #fcd34d;
+      border: 1px solid rgba(245, 158, 11, 0.4);
+    }
+    #infoCard h2 {
+      margin: 0 0 2px;
+      font-size: 1.15rem;
+      color: #fef3c7;
+    }
+    #infoCapital {
+      font-size: 0.82rem;
+      color: #7dd3fc;
+      margin-bottom: 4px;
+    }
+    #infoCoords {
+      font-size: 0.72rem;
+      color: #94a3b8;
+      margin-bottom: 10px;
+      font-family: ui-monospace, monospace;
+    }
+    #infoDesc {
+      margin: 0 0 10px;
+      font-size: 0.83rem;
+      line-height: 1.45;
+      color: #e2e8f0;
+    }
+    #infoPlaces {
+      background: rgba(15, 23, 42, 0.7);
+      border: 1px solid rgba(148, 163, 184, 0.18);
+      border-radius: 8px;
+      padding: 8px 10px;
+      margin-bottom: 12px;
+      font-size: 0.77rem;
+      color: #cbd5e1;
+      line-height: 1.45;
+    }
+    #infoPlaces strong { color: #fde68a; display: block; margin-bottom: 2px; }
+  </style>
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.156.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.156.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div class="hud">
+    <h1>3D WebGL Globe — Glow Edition</h1>
+    <p class="sub">All 28 Indian States, 8 UTs & global cities with live arcs.</p>
+
+    <div class="btn-row">
+      <button id="focusIndiaBtn" class="india-btn">Focus India</button>
+      <button id="toggleSpin" class="primary">Pause Spin</button>
+    </div>
+
+    <div class="btn-row">
+      <button id="toggleArcs" class="active">Arcs: ON</button>
+      <button id="resetViewBtn">Reset View</button>
+    </div>
+
+    <div class="filters">
+      <button data-filter="all" class="active">All</button>
+      <button data-filter="state">States</button>
+      <button data-filter="ut">UTs</button>
+      <button data-filter="world">World</button>
+    </div>
+
+    <input id="searchInput" type="text" placeholder="Search state, UT, city, or place..." />
+
+    <div class="place-list" id="placeList"></div>
+
+    <div class="legend">
+      <span><i style="background:#fb923c; box-shadow:0 0 8px #fb923c;"></i> India State</span>
+      <span><i style="background:#34d399; box-shadow:0 0 8px #34d399;"></i> Union Territory</span>
+      <span><i style="background:#38bdf8; box-shadow:0 0 8px #38bdf8;"></i> World City</span>
+    </div>
+  </div>
+
+  <div id="tooltip"></div>
+
+  <div id="infoCard">
+    <div id="infoBadge">India State</div>
+    <h2 id="infoName">Karnataka</h2>
+    <div id="infoCapital">Capital: Bengaluru</div>
+    <div id="infoCoords">12.9716° N, 77.5946° E</div>
+    <p id="infoDesc"></p>
+    <div id="infoPlaces"><strong>Notable Places</strong><span id="infoPlacesText"></span></div>
+    <button id="closeBtn">Close</button>
+  </div>
+
+  <script type="module">
+    import * as THREE from "three";
+    import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+
+    // =========================================================
+    // 1. DATA: All 28 Indian States + 8 UTs + World Cities
+    // =========================================================
+    const places = [
+      // --- 28 Indian States ---
+      { name: "Andhra Pradesh", capital: "Amaravati", type: "state", lat: 16.5062, lng: 80.6480, desc: "Coastal southern state known for its long Bay of Bengal shoreline, Tirupati temple, and fertile deltas.", places: "Tirupati, Visakhapatnam, Araku Valley, Vijayawada, Lepakshi" },
+      { name: "Arunachal Pradesh", capital: "Itanagar", type: "state", lat: 27.0844, lng: 93.6053, desc: "India's easternmost Himalayan state, famous for monasteries, misty valleys, and diverse tribal cultures.", places: "Tawang Monastery, Ziro Valley, Bomdila, Sela Pass, Namdapha" },
+      { name: "Assam", capital: "Dispur (Guwahati)", type: "state", lat: 26.1445, lng: 91.7362, desc: "Gateway to Northeast India, renowned for Assam tea, the Brahmaputra River, and one-horned rhinos.", places: "Kaziranga National Park, Majuli Island, Kamakhya Temple, Sivasagar" },
+      { name: "Bihar", capital: "Patna", type: "state", lat: 25.5941, lng: 85.1376, desc: "Historic cradle of ancient empires, Buddhism, and Jainism along the fertile Ganges plain.", places: "Bodh Gaya, Nalanda University Ruins, Rajgir, Vaishali, Patna Sahib" },
+      { name: "Chhattisgarh", capital: "Raipur", type: "state", lat: 21.2514, lng: 81.6296, desc: "Forested central state rich in waterfalls, tribal heritage, and ancient rock-cut monuments.", places: "Chitrakote Falls, Bastar, Barnawapara, Sirpur, Mainpat" },
+      { name: "Goa", capital: "Panaji", type: "state", lat: 15.4909, lng: 73.8278, desc: "India's smallest state by area, celebrated for golden beaches, Portuguese architecture, and coastal vibe.", places: "Baga & Palolem Beaches, Basilica of Bom Jesus, Dudhsagar Falls, Old Goa" },
+      { name: "Gujarat", capital: "Gandhinagar", type: "state", lat: 23.2156, lng: 72.6369, desc: "Western state with the Rann of Kutch salt desert, Asiatic lions, and vibrant textile crafts.", places: "Rann of Kutch, Gir Forest, Statue of Unity, Somnath, Dwarka, Ahmedabad" },
+      { name: "Haryana", capital: "Chandigarh", type: "state", lat: 30.35, lng: 76.78, realLat: 30.7333, realLng: 76.7794, desc: "Fertile northern state surrounding Delhi on three sides, known for sports, industry, and Kurukshetra.", places: "Kurukshetra, Sultanpur Bird Sanctuary, Gurugram, Pinjore Gardens, Morni Hills" },
+      { name: "Himachal Pradesh", capital: "Shimla", type: "state", lat: 31.1048, lng: 77.1734, desc: "Scenic Himalayan state dotted with hill stations, cedar forests, apple orchards, and mountain passes.", places: "Shimla, Manali, Dharamshala, Spiti Valley, Dalhousie, Kasol" },
+      { name: "Jharkhand", capital: "Ranchi", type: "state", lat: 23.3441, lng: 85.3096, desc: "Mineral-rich eastern state filled with lush hills, wildlife reserves, and dramatic waterfalls.", places: "Hundru Falls, Betla National Park, Deoghar, Netarhat, Jamshedpur" },
+      { name: "Karnataka", capital: "Bengaluru", type: "state", lat: 12.9716, lng: 77.5946, desc: "Southern tech and heritage powerhouse spanning the Western Ghats, coffee hills, and ancient ruins.", places: "Bengaluru, Mysuru Palace, Hampi, Coorg, Gokarna, Chikmagalur, Badami" },
+      { name: "Kerala", capital: "Thiruvananthapuram", type: "state", lat: 8.5241, lng: 76.9366, desc: "Tropical Malabar Coast state famous for tranquil backwaters, tea estates, and Ayurveda.", places: "Munnar, Alleppey Backwaters, Kochi, Wayanad, Varkala, Thekkady" },
+      { name: "Madhya Pradesh", capital: "Bhopal", type: "state", lat: 23.2599, lng: 77.4126, desc: "The Heart of India, home to tiger reserves, ancient temples, and fortified palaces.", places: "Khajuraho, Sanchi Stupa, Ujjain, Kanha & Bandhavgarh, Pachmarhi, Gwalior" },
+      { name: "Maharashtra", capital: "Mumbai", type: "state", lat: 19.0760, lng: 72.8777, desc: "Economic powerhouse combining India's financial capital with Sahyadri forts and UNESCO cave temples.", places: "Mumbai, Ajanta & Ellora Caves, Pune, Lonavala, Mahabaleshwar, Shirdi" },
+      { name: "Manipur", capital: "Imphal", type: "state", lat: 24.8170, lng: 93.9368, desc: "Northeastern jewel famous for Loktak Lake's floating islands, classical dance, and lush hills.", places: "Loktak Lake, Keibul Lamjao, Kangla Fort, Dzükou Valley, Ukhrul" },
+      { name: "Meghalaya", capital: "Shillong", type: "state", lat: 25.5788, lng: 91.8933, desc: "The 'Abode of Clouds', known for living root bridges, waterfalls, and some of Earth's wettest towns.", places: "Cherrapunji, Mawsynram, Dawki River, Nongriat Root Bridges, Shillong" },
+      { name: "Mizoram", capital: "Aizawl", type: "state", lat: 23.7271, lng: 92.7176, desc: "Hilly northeastern state with sweeping bamboo valleys, vibrant festivals, and high literacy.", places: "Aizawl, Reiek Peak, Vantawng Falls, Phawngpui Blue Mountain, Tamdil Lake" },
+      { name: "Nagaland", capital: "Kohima", type: "state", lat: 25.6751, lng: 94.1086, desc: "Mountainous northeastern state celebrated for the Hornbill Festival and dramatic highland scenery.", places: "Kohima, Dzükou Valley, Kisama Heritage Village, Mon, Dimapur" },
+      { name: "Odisha", capital: "Bhubaneswar", type: "state", lat: 20.2961, lng: 85.8245, desc: "Eastern coastal state renowned for Kalinga temple architecture, Jagannath Puri, and Chilika Lake.", places: "Konark Sun Temple, Puri, Chilika Lake, Bhubaneswar, Simlipal" },
+      { name: "Punjab", capital: "Chandigarh", type: "state", lat: 31.12, lng: 75.55, realLat: 30.7333, realLng: 76.7794, desc: "Land of five rivers known for golden wheat fields, warm hospitality, and Sikh heritage.", places: "Golden Temple (Amritsar), Wagah Border, Patiala, Jalandhar, Anandpur Sahib" },
+      { name: "Rajasthan", capital: "Jaipur", type: "state", lat: 26.9124, lng: 75.7873, desc: "Royal desert state packed with pastel cities, hilltop forts, palaces, and Thar dunes.", places: "Jaipur, Udaipur, Jaisalmer, Jodhpur, Ranthambore, Pushkar, Mount Abu" },
+      { name: "Sikkim", capital: "Gangtok", type: "state", lat: 27.3389, lng: 88.6065, desc: "Pristine Himalayan state framed by Kanchenjunga, alpine lakes, and Buddhist monasteries.", places: "Gangtok, Tsomgo Lake, Nathula Pass, Pelling, Lachung, Yumthang Valley" },
+      { name: "Tamil Nadu", capital: "Chennai", type: "state", lat: 13.0827, lng: 80.2707, desc: "Cultural heartland of towering Dravidian gopuram temples, coastal towns, and misty hill stations.", places: "Chennai, Madurai, Ooty, Kodaikanal, Thanjavur, Rameswaram, Mahabalipuram" },
+      { name: "Telangana", capital: "Hyderabad", type: "state", lat: 17.3850, lng: 78.4867, desc: "Deccan plateau state blending historic Nizam landmarks, biriyani culture, and booming tech hubs.", places: "Charminar, Golconda Fort, Ramoji Film City, Warangal, Ramappa Temple" },
+      { name: "Tripura", capital: "Agartala", type: "state", lat: 23.8315, lng: 91.2868, desc: "Small northeastern state known for serene water palaces, rock-cut reliefs, and bamboo crafts.", places: "Ujjayanta Palace, Neermahal, Unakoti, Sepahijala, Jampui Hills" },
+      { name: "Uttar Pradesh", capital: "Lucknow", type: "state", lat: 26.8467, lng: 80.9462, desc: "India's most populous state, home to the Taj Mahal, sacred river ghats, and rich Mughal/Awadhi heritage.", places: "Taj Mahal (Agra), Varanasi, Ayodhya, Lucknow, Prayagraj, Mathura" },
+      { name: "Uttarakhand", capital: "Dehradun", type: "state", lat: 30.3165, lng: 78.0322, desc: "Mountain state famed for Himalayan pilgrimage sites, yoga capitals, and alpine treks.", places: "Rishikesh, Haridwar, Nainital, Mussoorie, Jim Corbett, Kedarnath, Valley of Flowers" },
+      { name: "West Bengal", capital: "Kolkata", type: "state", lat: 22.5726, lng: 88.3639, desc: "Eastern state stretching from the Sundarbans mangrove delta up to Darjeeling tea hills.", places: "Kolkata, Darjeeling, Sundarbans, Santiniketan, Kalimpong, Digha" },
+
+      // --- 8 Union Territories ---
+      { name: "Delhi (NCT)", capital: "New Delhi", type: "ut", lat: 28.6139, lng: 77.2090, desc: "India's vibrant capital territory uniting grand imperial avenues with centuries-old Mughal monuments.", places: "India Gate, Red Fort, Qutub Minar, Humayun's Tomb, Lotus Temple, Chandni Chowk" },
+      { name: "Jammu & Kashmir", capital: "Srinagar / Jammu", type: "ut", lat: 34.0837, lng: 74.7973, desc: "Alpine valley paradise renowned for shikara rides, saffron fields, and snow-dusted peaks.", places: "Dal Lake (Srinagar), Gulmarg, Pahalgam, Sonamarg, Vaishno Devi" },
+      { name: "Ladakh", capital: "Leh", type: "ut", lat: 34.1526, lng: 77.5771, desc: "High-altitude cold desert of dramatic mountain passes, turquoise lakes, and cliffside monasteries.", places: "Pangong Tso, Nubra Valley, Leh Palace, Khardung La, Thiksey Monastery" },
+      { name: "Chandigarh", capital: "Chandigarh", type: "ut", lat: 30.7333, lng: 76.7794, desc: "India's famously planned modernist city serving as the joint capital of Punjab and Haryana.", places: "Rock Garden, Sukhna Lake, Rose Garden, Capitol Complex" },
+      { name: "Puducherry", capital: "Puducherry", type: "ut", lat: 11.9416, lng: 79.8083, desc: "Charming coastal territory blending French Quarter architecture with peaceful beaches and Auroville.", places: "French Quarter, Promenade Beach, Auroville, Paradise Beach" },
+      { name: "Andaman & Nicobar Islands", capital: "Sri Vijaya Puram", type: "ut", lat: 11.6234, lng: 92.7265, desc: "Tropical archipelago in the Bay of Bengal prized for coral reefs and turquoise waters.", places: "Havelock Island, Radhanagar Beach, Cellular Jail, Neil Island, Ross Island" },
+      { name: "Dadra & Nagar Haveli and Daman & Diu", capital: "Daman", type: "ut", lat: 20.3974, lng: 72.8328, desc: "Western coastal enclave known for sea forts, Portuguese heritage, and quiet sandy shores.", places: "Diu Fort, Nagoa Beach, Devka Beach, Silvassa Vasona Lion Safari" },
+      { name: "Lakshadweep", capital: "Kavaratti", type: "ut", lat: 10.5667, lng: 72.6417, desc: "Pristine Arabian Sea coral atolls with crystal-clear lagoons and marine biodiversity.", places: "Agatti Island, Bangaram Atoll, Kavaratti Lagoon, Minicoy Island" },
+
+      // --- World Cities ---
+      { name: "Tokyo", capital: "Japan", type: "world", lat: 35.6762, lng: 139.6503, desc: "A dense metropolis blending neon skyscrapers, high-speed rail, and historic shrines.", places: "Shibuya Crossing, Senso-ji Temple, Tokyo Tower, Shinjuku" },
+      { name: "London", capital: "United Kingdom", type: "world", lat: 51.5074, lng: -0.1278, desc: "Global cultural and financial center along the River Thames.", places: "Big Ben, Tower Bridge, British Museum, Hyde Park" },
+      { name: "New York", capital: "United States", type: "world", lat: 40.7128, lng: -74.0060, desc: "Major Atlantic harbor city famous for its skyline, arts, and global commerce.", places: "Statue of Liberty, Central Park, Times Square, Brooklyn Bridge" },
+      { name: "Sydney", capital: "Australia", type: "world", lat: -33.8688, lng: 151.2093, desc: "Harbour city known for its iconic Opera House, beaches, and coastal lifestyle.", places: "Sydney Opera House, Harbour Bridge, Bondi Beach" },
+      { name: "Rio de Janeiro", capital: "Brazil", type: "world", lat: -22.9068, lng: -43.1729, desc: "Scenic coastal city framed by mountains, rainforest, and golden beaches.", places: "Christ the Redeemer, Copacabana, Sugarloaf Mountain" },
+      { name: "Cairo", capital: "Egypt", type: "world", lat: 30.0444, lng: 31.2357, desc: "Historic Nile metropolis bordering the ancient Giza pyramid complex.", places: "Great Pyramids of Giza, Sphinx, Khan el-Khalili" },
+      { name: "Reykjavik", capital: "Iceland", type: "world", lat: 64.1466, lng: -21.9426, desc: "The world's northernmost sovereign capital, powered by geothermal energy.", places: "Hallgrímskirkja, Blue Lagoon, Northern Lights viewpoints" }
+    ];
+
+    const TYPE_CONFIG = {
+      state: { color: 0xfb923c, css: "#fb923c", label: "India State", glow: "rgba(251,146,60,0.95)" },
+      ut:    { color: 0x34d399, css: "#34d399", label: "Union Territory", glow: "rgba(52,211,153,0.95)" },
+      world: { color: 0x38bdf8, css: "#38bdf8", label: "World City", glow: "rgba(56,189,248,0.95)" }
+    };
+
+    // =========================================================
+    // 2. SCENE, CAMERA, RENDERER & CONTROLS
+    // =========================================================
+    const scene = new THREE.Scene();
+
+    const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
+    camera.position.set(0, 1.4, 5.2);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    document.body.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+    controls.enablePan = false;
+    controls.minDistance = 2.05;
+    controls.maxDistance = 10;
+
+    // Lighting
+    scene.add(new THREE.AmbientLight(0xdbeafe, 0.72));
+    const sunLight = new THREE.DirectionalLight(0xffffff, 1.75);
+    sunLight.position.set(6, 3, 5);
+    scene.add(sunLight);
+
+    const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.85);
+    rimLight.position.set(-5, -2, -5);
+    scene.add(rimLight);
+
+    // =========================================================
+    // 3. TWINKLING STARFIELD
+    // =========================================================
+    const starCount = 1600;
+    const starPos = new Float32Array(starCount * 3);
+    for (let i = 0; i < starCount; i++) {
+      const r = 18 + Math.random() * 28;
+      const theta = Math.random() * Math.PI * 2;
+      const phi = Math.acos(2 * Math.random() - 1);
+      starPos[i * 3] = r * Math.sin(phi) * Math.cos(theta);
+      starPos[i * 3 + 1] = r * Math.sin(phi) * Math.sin(theta);
+      starPos[i * 3 + 2] = r * Math.cos(phi);
+    }
+    const starGeo = new THREE.BufferGeometry();
+    starGeo.setAttribute("position", new THREE.BufferAttribute(starPos, 3));
+    const starMat = new THREE.PointsMaterial({ color: 0xe2e8f0, size: 0.075, transparent: true, opacity: 0.85 });
+    const stars = new THREE.Points(starGeo, starMat);
+    scene.add(stars);
+
+    // =========================================================
+    // 4. EARTH + DUAL-LAYER FRESNEL ATMOSPHERE GLOW
+    // =========================================================
+    const globeGroup = new THREE.Group();
+    scene.add(globeGroup);
+
+    const EARTH_RADIUS = 1.6;
+    const loader = new THREE.TextureLoader();
+
+    const earthTex = loader.load("https://cdn.jsdelivr.net/npm/three-globe/example/img/earth-blue-marble.jpg");
+    const bumpTex = loader.load("https://cdn.jsdelivr.net/npm/three-globe/example/img/earth-topology.png");
+
+    const earthMesh = new THREE.Mesh(
+      new THREE.SphereGeometry(EARTH_RADIUS, 64, 64),
+      new THREE.MeshPhongMaterial({
+        map: earthTex,
+        bumpMap: bumpTex,
+        bumpScale: 0.035,
+        shininess: 16,
+        specular: new THREE.Color(0x284b7a)
+      })
+    );
+    globeGroup.add(earthMesh);
+
+    // Inner bright Fresnel rim
+    const innerAtmoMat = new THREE.ShaderMaterial({
+      vertexShader: `
+        varying vec3 vNormal;
+        void main() {
+          vNormal = normalize(normalMatrix * normal);
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        varying vec3 vNormal;
+        void main() {
+          float rim = pow(0.68 - dot(vNormal, vec3(0.0, 0.0, 1.0)), 3.2);
+          gl_FragColor = vec4(0.32, 0.78, 1.0, rim * 0.75);
+        }
+      `,
+      blending: THREE.AdditiveBlending,
+      transparent: true,
+      depthWrite: false
+    });
+    globeGroup.add(new THREE.Mesh(new THREE.SphereGeometry(EARTH_RADIUS * 1.015, 64, 64), innerAtmoMat));
+
+    // Outer soft corona halo
+    const outerAtmoMat = new THREE.ShaderMaterial({
+      vertexShader: `
+        varying vec3 vNormal;
+        void main() {
+          vNormal = normalize(normalMatrix * normal);
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        varying vec3 vNormal;
+        void main() {
+          float rim = max(0.0, 0.62 + dot(vNormal, vec3(0.0, 0.0, 1.0)));
+          float intensity = pow(rim, 3.6);
+          vec3 col = mix(vec3(0.08, 0.38, 1.0), vec3(0.35, 0.85, 1.0), intensity);
+          gl_FragColor = vec4(col, intensity * 0.95);
+        }
+      `,
+      blending: THREE.AdditiveBlending,
+      side: THREE.BackSide,
+      transparent: true,
+      depthWrite: false
+    });
+    globeGroup.add(new THREE.Mesh(new THREE.SphereGeometry(EARTH_RADIUS * 1.18, 64, 64), outerAtmoMat));
+
+    // Procedural radial glow sprite texture (no external image needed)
+    function createGlowTexture(rgba) {
+      const c = document.createElement("canvas");
+      c.width = 64;
+      c.height = 64;
+      const ctx = c.getContext("2d");
+      const grad = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+      grad.addColorStop(0, "rgba(255,255,255,1)");
+      grad.addColorStop(0.25, rgba);
+      grad.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 64, 64);
+      return new THREE.CanvasTexture(c);
+    }
+
+    const glowTextures = {
+      state: createGlowTexture(TYPE_CONFIG.state.glow),
+      ut:    createGlowTexture(TYPE_CONFIG.ut.glow),
+      world: createGlowTexture(TYPE_CONFIG.world.glow)
+    };
+
+    // Helper: lat/lng to 3D coordinates
+    function latLngToVector3(lat, lng, radius) {
+      const phi = (90 - lat) * (Math.PI / 180);
+      const theta = (lng + 180) * (Math.PI / 180);
+      return new THREE.Vector3(
+        -(radius * Math.sin(phi) * Math.cos(theta)),
+        radius * Math.cos(phi),
+        radius * Math.sin(phi) * Math.sin(theta)
+      );
+    }
+
+    // =========================================================
+    // 5. PINS WITH GLOW SPRITES & PULSING RINGS
+    // =========================================================
+    const pinObjects = [];
+    const pinMeshes = [];
+    const dotGeo = new THREE.SphereGeometry(0.017, 14, 14);
+    const ringGeo = new THREE.RingGeometry(0.022, 0.032, 20);
+
+    places.forEach((p, idx) => {
+      const cfg = TYPE_CONFIG[p.type];
+      const basePos = latLngToVector3(p.lat, p.lng, EARTH_RADIUS + 0.008);
+
+      const group = new THREE.Group();
+      group.position.copy(basePos);
+      group.lookAt(basePos.clone().multiplyScalar(2));
+
+      // Core pin dot
+      const dotMat = new THREE.MeshBasicMaterial({ color: cfg.color });
+      const dot = new THREE.Mesh(dotGeo, dotMat);
+      dot.userData = { place: p, idx };
+      group.add(dot);
+      pinMeshes.push(dot);
+
+      // Soft additive bloom halo sprite
+      const spriteMat = new THREE.SpriteMaterial({
+        map: glowTextures[p.type],
+        blending: THREE.AdditiveBlending,
+        transparent: true,
+        depthWrite: false,
+        opacity: p.type === "world" ? 0.8 : 0.72
+      });
+      const sprite = new THREE.Sprite(spriteMat);
+      const baseScale = p.type === "world" ? 0.13 : 0.085;
+      sprite.scale.set(baseScale, baseScale, 1);
+      group.add(sprite);
+
+      // Pulsing ring
+      const ringMat = new THREE.MeshBasicMaterial({
+        color: cfg.color,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.75
+      });
+      const ring = new THREE.Mesh(ringGeo, ringMat);
+      ring.position.z = 0.002;
+      group.add(ring);
+
+      globeGroup.add(group);
+      pinObjects.push({ group, dot, sprite, ring, place: p, baseScale, idx });
+    });
+
+    // =========================================================
+    // 6. ANIMATED GLOWING ARCS ACROSS INDIA
+    // =========================================================
+    const arcsGroup = new THREE.Group();
+    globeGroup.add(arcsGroup);
+
+    const indiaHubs = [
+      ["Karnataka", "Delhi (NCT)"],
+      ["Karnataka", "Maharashtra"],
+      ["Karnataka", "Tamil Nadu"],
+      ["Karnataka", "Telangana"],
+      ["Maharashtra", "Delhi (NCT)"],
+      ["Delhi (NCT)", "West Bengal"],
+      ["Delhi (NCT)", "Jammu & Kashmir"],
+      ["Delhi (NCT)", "Gujarat"],
+      ["West Bengal", "Assam"],
+      ["Assam", "Arunachal Pradesh"],
+      ["Maharashtra", "Goa"],
+      ["Tamil Nadu", "Kerala"],
+      ["Tamil Nadu", "Andaman & Nicobar Islands"],
+      ["Delhi (NCT)", "Rajasthan"],
+      ["Delhi (NCT)", "Uttar Pradesh"],
+      ["Karnataka", "London"],
+      ["Delhi (NCT)", "Tokyo"]
+    ];
+
+    const arcPulses = [];
+    const byName = Object.fromEntries(places.map(p => [p.name, p]));
+
+    indiaHubs.forEach(([fromName, toName], i) => {
+      const a = byName[fromName];
+      const b = byName[toName];
+      if (!a || !b) return;
+
+      const start = latLngToVector3(a.lat, a.lng, EARTH_RADIUS + 0.01);
+      const end = latLngToVector3(b.lat, b.lng, EARTH_RADIUS + 0.01);
+      const dist = start.distanceTo(end);
+      const mid = start.clone().add(end).multiplyScalar(0.5).normalize().multiplyScalar(EARTH_RADIUS + 0.1 + dist * 0.28);
+
+      const curve = new THREE.QuadraticBezierCurve3(start, mid, end);
+      const pts = curve.getPoints(48);
+      const geo = new THREE.BufferGeometry().setFromPoints(pts);
+
+      const isIntl = a.type === "world" || b.type === "world";
+      const lineColor = isIntl ? 0x38bdf8 : 0xfbbf24;
+      const mat = new THREE.LineBasicMaterial({
+        color: lineColor,
+        transparent: true,
+        opacity: isIntl ? 0.42 : 0.52,
+        blending: THREE.AdditiveBlending
+      });
+      arcsGroup.add(new THREE.Line(geo, mat));
+
+      // Glowing pulse bead traveling along the arc
+      const bead = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: isIntl ? glowTextures.world : glowTextures.state,
+        blending: THREE.AdditiveBlending,
+        transparent: true,
+        depthWrite: false
+      }));
+      bead.scale.set(0.06, 0.06, 1);
+      arcsGroup.add(bead);
+
+      arcPulses.push({ curve, bead, speed: 0.22 + (i % 4) * 0.05, offset: i * 0.19 });
+    });
+
+    // =========================================================
+    // 7. CAMERA FLY-TO HELPER
+    // =========================================================
+    let targetCamPos = null;
+    let autoSpin = false; // Start facing India nicely!
+
+    function flyToLatLng(lat, lng, distance = 2.65) {
+      autoSpin = false;
+      toggleSpinBtn.textContent = "Resume Spin";
+      const localTarget = latLngToVector3(lat, lng, distance);
+      // Convert local globe point to world space in case globe was spun
+      globeGroup.updateMatrixWorld();
+      targetCamPos = localTarget.applyMatrix4(globeGroup.matrixWorld);
+    }
+
+    // Focus India immediately on load
+    const indiaInit = latLngToVector3(21.5, 79.0, 2.95);
+    camera.position.copy(indiaInit);
+    controls.update();
+
+    // =========================================================
+    // 8. UI: INFO CARD, FILTER, SEARCH & QUICK JUMP LIST
+    // =========================================================
+    const infoCard = document.getElementById("infoCard");
+    const infoBadge = document.getElementById("infoBadge");
+    const infoName = document.getElementById("infoName");
+    const infoCapital = document.getElementById("infoCapital");
+    const infoCoords = document.getElementById("infoCoords");
+    const infoDesc = document.getElementById("infoDesc");
+    const infoPlacesText = document.getElementById("infoPlacesText");
+    const toggleSpinBtn = document.getElementById("toggleSpin");
+    const toggleArcsBtn = document.getElementById("toggleArcs");
+    const placeListEl = document.getElementById("placeList");
+    const searchInput = document.getElementById("searchInput");
+
+    toggleSpinBtn.textContent = "Resume Spin";
+
+    function formatCoords(p) {
+      const lat = p.realLat ?? p.lat;
+      const lng = p.realLng ?? p.lng;
+      const ns = lat >= 0 ? "N" : "S";
+      const ew = lng >= 0 ? "E" : "W";
+      return `${Math.abs(lat).toFixed(4)}° ${ns}, ${Math.abs(lng).toFixed(4)}° ${ew}`;
+    }
+
+    function showPlace(p) {
+      const cfg = TYPE_CONFIG[p.type];
+      infoBadge.textContent = cfg.label;
+      infoBadge.style.color = cfg.css;
+      infoBadge.style.borderColor = cfg.css + "66";
+      infoBadge.style.background = cfg.css + "22";
+
+      infoName.textContent = p.name;
+      infoCapital.textContent = p.type === "world" ? `Country: ${p.capital}` : `Capital: ${p.capital}`;
+      infoCoords.textContent = formatCoords(p);
+      infoDesc.textContent = p.desc;
+      infoPlacesText.textContent = p.places;
+      infoCard.classList.add("visible");
+    }
+
+    let activeFilter = "all";
+
+    function renderList() {
+      const q = searchInput.value.trim().toLowerCase();
+      placeListEl.innerHTML = "";
+
+      places.forEach((p, idx) => {
+        const matchesFilter = activeFilter === "all" || p.type === activeFilter;
+        const matchesQuery =
+          !q ||
+          p.name.toLowerCase().includes(q) ||
+          p.capital.toLowerCase().includes(q) ||
+          p.places.toLowerCase().includes(q);
+
+        // Toggle 3D pin visibility with filter
+        pinObjects[idx].group.visible = matchesFilter;
+
+        if (!matchesFilter || !matchesQuery) return;
+
+        const item = document.createElement("button");
+        item.className = "place-item";
+        const cfg = TYPE_CONFIG[p.type];
+        item.innerHTML = `
+          <span class="left">
+            <span class="dot" style="background:${cfg.css}; box-shadow:0 0 6px ${cfg.css};"></span>
+            <span class="label">${p.name}</span>
+          </span>
+          <span class="tag">${p.capital.split(" ")[0]}</span>
+        `;
+        item.addEventListener("click", () => {
+          showPlace(p);
+          flyToLatLng(p.lat, p.lng, p.type === "world" ? 3.5 : 2.35);
+        });
+        placeListEl.appendChild(item);
+      });
+    }
+
+    renderList();
+
+    document.querySelectorAll(".filters button").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".filters button").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        activeFilter = btn.dataset.filter;
+        renderList();
+      });
+    });
+
+    searchInput.addEventListener("input", renderList);
+
+    document.getElementById("focusIndiaBtn").addEventListener("click", () => {
+      flyToLatLng(21.5, 79.0, 2.95);
+    });
+
+    document.getElementById("resetViewBtn").addEventListener("click", () => {
+      infoCard.classList.remove("visible");
+      flyToLatLng(21.5, 79.0, 5.2);
+    });
+
+    toggleSpinBtn.addEventListener("click", () => {
+      autoSpin = !autoSpin;
+      targetCamPos = null;
+      toggleSpinBtn.textContent = autoSpin ? "Pause Spin" : "Resume Spin";
+    });
+
+    let arcsVisible = true;
+    toggleArcsBtn.addEventListener("click", () => {
+      arcsVisible = !arcsVisible;
+      arcsGroup.visible = arcsVisible;
+      toggleArcsBtn.classList.toggle("active", arcsVisible);
+      toggleArcsBtn.textContent = arcsVisible ? "Arcs: ON" : "Arcs: OFF";
+    });
+
+    document.getElementById("closeBtn").addEventListener("click", () => {
+      infoCard.classList.remove("visible");
+    });
+
+    // =========================================================
+    // 9. RAYCASTING: HOVER TOOLTIP & CLICK SELECTION
+    // =========================================================
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+    const tooltip = document.getElementById("tooltip");
+    let hoveredObj = null;
+
+    window.addEventListener("pointermove", (e) => {
+      pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
+      pointer.y = -(e.clientY / window.innerHeight) * 2 + 1;
+
+      raycaster.setFromCamera(pointer, camera);
+      const visiblePins = pinMeshes.filter((_, i) => pinObjects[i].group.visible);
+      const hits = raycaster.intersectObjects(visiblePins);
+
+      if (hits.length > 0) {
+        const hit = hits[0].object;
+        const p = hit.userData.place;
+        hoveredObj = hit;
+        document.body.style.cursor = "pointer";
+        tooltip.textContent = `${p.name} — ${p.capital}`;
+        tooltip.style.left = `${e.clientX}px`;
+        tooltip.style.top = `${e.clientY}px`;
+        tooltip.style.opacity = "1";
+      } else {
+        hoveredObj = null;
+        document.body.style.cursor = "default";
+        tooltip.style.opacity = "0";
+      }
+    });
+
+    let downPos = { x: 0, y: 0 };
+    window.addEventListener("pointerdown", (e) => {
+      downPos = { x: e.clientX, y: e.clientY };
+      if (e.target === renderer.domElement) targetCamPos = null; // Stop fly-to if user drags
+    });
+
+    window.addEventListener("pointerup", (e) => {
+      if (Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y) > 5) return;
+      if (e.target !== renderer.domElement) return;
+
+      raycaster.setFromCamera(pointer, camera);
+      const visiblePins = pinMeshes.filter((_, i) => pinObjects[i].group.visible);
+      const hits = raycaster.intersectObjects(visiblePins);
+
+      if (hits.length > 0) {
+        const p = hits[0].object.userData.place;
+        showPlace(p);
+        flyToLatLng(p.lat, p.lng, p.type === "world" ? 3.5 : 2.35);
+      }
+    });
+
+    window.addEventListener("resize", () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // =========================================================
+    // 10. ANIMATION LOOP
+    // =========================================================
+    const clock = new THREE.Clock();
+
+    function animate() {
+      const t = clock.getElapsedTime();
+
+      if (autoSpin) {
+        globeGroup.rotation.y += 0.0014;
+      }
+
+      // Smooth camera fly-to transition
+      if (targetCamPos) {
+        camera.position.lerp(targetCamPos, 0.065);
+        if (camera.position.distanceTo(targetCamPos) < 0.02) {
+          targetCamPos = null;
+        }
+      }
+
+      // Twinkle starfield subtly
+      starMat.opacity = 0.72 + Math.sin(t * 0.8) * 0.14;
+
+      // Animate glowing pin pulses & sprites
+      pinObjects.forEach((obj, i) => {
+        const isHovered = hoveredObj === obj.dot;
+        const pulse = 1 + 0.55 * ((Math.sin(t * 2.6 + i * 0.7) + 1) * 0.5);
+        obj.ring.scale.setScalar(isHovered ? 2.1 : pulse);
+        obj.ring.material.opacity = isHovered ? 0.95 : Math.max(0.08, 0.85 - (pulse - 1) * 1.25);
+
+        const spriteMult = isHovered ? 1.85 : 1 + 0.16 * Math.sin(t * 3.0 + i);
+        obj.sprite.scale.set(obj.baseScale * spriteMult, obj.baseScale * spriteMult, 1);
+      });
+
+      // Animate traveling light pulses along arcs
+      if (arcsVisible) {
+        arcPulses.forEach((ap) => {
+          const u = (t * ap.speed + ap.offset) % 1;
+          ap.bead.position.copy(ap.curve.getPointAt(u));
+        });
+      }
+
+      controls.update();
+      renderer.render(scene, camera);
+      requestAnimationFrame(animate);
+    }
+
+    animate();
+  </script>
+</body>
+</html>
